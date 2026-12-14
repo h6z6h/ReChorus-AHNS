@@ -1,3 +1,77 @@
+# 机器学习大作业｜基于 ReChorus 复现 AHNS（第一阶段搭建说明）
+
+本项目基于清华大学开源推荐算法框架 [ReChorus](https://github.com/THUwangcy/ReChorus)（上游提交 `c164ec4303cc20ddcfbd1b57de366a481811d1e5`）搭建，用于复现论文 *Adaptive Hardness Negative Sampling for Collaborative Filtering*（AAAI 2024，官方参考实现：[Riwei-HEU/AHNS](https://github.com/Riwei-HEU/AHNS)）。下方保留 ReChorus 原版说明与 MIT 许可证。
+
+> 当前阶段仅完成基础框架搭建、独立环境配置与原版 `BPRMF` 流程烟雾验证，尚未实现 `src/models/general/AHNS.py` 或开展正式调参实验。
+
+## 1. 已验证的环境配置（Windows / Miniforge / CPU）
+
+已实测通过的版本：Python `3.10.22`、`torch==2.2.2+cpu`、`numpy==1.23.5`、`pandas==1.5.3`、`scipy==1.10.1`、`scikit-learn==1.2.2`。
+
+在项目仓库根目录的上一级（或仓库根目录内，按需修改 `$EnvDir` 与 `$CondaExe`）执行以下 PowerShell 命令创建独立环境，不修改系统或用户 `PATH`：
+
+```powershell
+# 在本仓库根目录下执行，按本机实际路径修改 $CondaExe 与 $EnvDir
+$CondaExe = 'conda'                  # 若未加入 PATH，请填 conda.exe 绝对路径（如 D:\miniforge3\Scripts\conda.exe）
+$EnvDir   = '..\.env-rechorus'       # 建议放在仓库外侧，避免误提交
+
+& $CondaExe create --prefix $EnvDir python=3.10 pip -y
+& $CondaExe run --prefix $EnvDir python -m pip install "torch==2.2.2" --index-url https://download.pytorch.org/whl/cpu
+& $CondaExe run --prefix $EnvDir python -m pip install "numpy==1.23.5" "pandas==1.5.3" "scipy==1.10.1" "scikit-learn==1.2.2" tqdm PyYAML ipython
+```
+
+## 2. 已跑通的 BPRMF 烟雾验证命令
+
+以下命令在仓库根目录执行，使用框架自带的 `data/Grocery_and_Gourmet_Food` 数据，并将缓存、权重与日志统一写入仓库外侧临时目录 `..\.tmp-ahns`（验证结束后直接删除该临时目录即可保持仓库干净）：
+
+```powershell
+$CondaExe = 'conda'                  # 或填 conda.exe 绝对路径
+$EnvDir   = (Resolve-Path '..\.env-rechorus').Path
+$TempRoot = Join-Path (Resolve-Path '..').Path '.tmp-ahns'
+$Dataset  = 'Grocery_and_Gourmet_Food'
+$DataRoot = Join-Path $TempRoot 'data'
+$DataCopy = Join-Path $DataRoot $Dataset
+
+New-Item -ItemType Directory -Path $DataCopy -Force | Out-Null
+foreach ($File in 'train.csv', 'dev.csv', 'test.csv') {
+    Copy-Item -LiteralPath (Join-Path 'data' "$Dataset\$File") -Destination $DataCopy -ErrorAction Stop
+}
+
+$SmokeArgs = @(
+    '--model_name', 'BPRMF', '--dataset', $Dataset, '--path', $DataRoot
+    '--epoch', '1', '--batch_size', '256', '--num_workers', '0'
+    '--random_seed', '2024', '--num_neg', '1', '--test_all', '0'
+    '--metric', 'NDCG,HR', '--topk', '5,10', '--main_metric', 'NDCG@10'
+    '--save_final_results', '0', '--regenerate', '1'
+    '--log_file', (Join-Path $TempRoot 'smoke.log')
+    '--model_path', (Join-Path $TempRoot 'smoke.pt')
+)
+
+Push-Location -LiteralPath 'src'
+try {
+    & $CondaExe run --prefix $EnvDir --no-capture-output python -B main.py @SmokeArgs
+} finally {
+    Pop-Location
+}
+```
+
+验收完成后清理临时目录：
+
+```powershell
+Remove-Item -LiteralPath $TempRoot -Recurse -Force
+```
+
+## 3. 待小组确认的公共实验参数（正式实验参考）
+
+正式实验前请确保成员间使用**同一份预处理数据与负例候选列表**，公共参考参数如下（本阶段不运行长训练）：
+
+```text
+--emb_size 64 --lr 1e-3 --l2 1e-6 --batch_size 256 --epoch 200 --early_stop 10 --random_seed 2024
+--test_all 0 --metric NDCG,HR --topk 5,10 --main_metric NDCG@10
+```
+
+---
+
 ![logo](./docs/_static/logo2.0.png)
 ---
 
