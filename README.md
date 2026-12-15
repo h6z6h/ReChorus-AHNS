@@ -2,7 +2,9 @@
 
 本项目基于清华大学开源推荐算法框架 [ReChorus](https://github.com/THUwangcy/ReChorus)（上游提交 `c164ec4303cc20ddcfbd1b57de366a481811d1e5`）搭建，用于复现论文 *Adaptive Hardness Negative Sampling for Collaborative Filtering*（AAAI 2024，官方参考实现：[Riwei-HEU/AHNS](https://github.com/Riwei-HEU/AHNS)）。下方保留 ReChorus 原版说明与 MIT 许可证。
 
-> 已在 Amazon Grocery 上完成原版 BPRMF 和 AHNS 的短训练验证。正式的双数据集对比、调参和改进实验仍待完成。
+> 小组实验使用 MovieLens-1M 逐用户留一法（`ML_1M_LOO`）和仓库自带的 Amazon Grocery（`Grocery_and_Gourmet_Food`）。参见 [MovieLens 生成与校验](data/MovieLens_1M/README.md) 和 [BPRMF、NeuMF 复现说明](docs/baselines.md)。
+
+已完成随机种子 2024 的四组基线实验。查看[正式验证集和测试集指标](docs/baseline_results.csv)与[逐轮训练记录](docs/baseline_epochs.csv)。AHNS 复现实现位于 `src/models/general/AHNS.py` 与 `src/helpers/AHNSRunner.py`。
 
 ## 1. 已验证的环境配置（Windows / Miniforge / CPU）
 
@@ -20,7 +22,20 @@ $EnvDir   = '..\.env-rechorus'       # 建议放在仓库外侧，避免误提�
 & $CondaExe run --prefix $EnvDir python -m pip install "numpy==1.23.5" "pandas==1.5.3" "scipy==1.10.1" "scikit-learn==1.2.2" tqdm PyYAML ipython
 ```
 
-## 2. 已跑通的 BPRMF 烟雾验证命令
+## 2. 复现 BPRMF 和 NeuMF
+
+在仓库根目录激活上方配置的 Python 环境。MovieLens-1M 首次运行时从 GroupLens 下载，已有 `../ml-1m.zip` 时直接读取。脚本自动核对 [SHA-256 清单](scripts/ml1m.sha256)。Amazon Grocery 沿用仓库原始文件。
+
+```powershell
+python scripts/prepare_ml1m.py
+python scripts/run_baselines.py --dataset ML_1M_LOO
+python scripts/run_baselines.py --dataset Grocery_and_Gourmet_Food
+```
+
+每条基线命令默认依次训练两个模型，最多 200 轮。仅测试流程时追加 `--epochs 1`，只运行指定模型时追加 `--models NeuMF` 或 `--models BPRMF`。参数、日志、最佳权重和指标写入 `runs/<数据集>/<时间戳>/`。
+
+<details>
+<summary>原版 BPRMF 在 Grocery 上的单轮环境检查命令</summary>
 
 以下命令在仓库根目录执行，使用框架自带的 `data/Grocery_and_Gourmet_Food` 数据，并将缓存、权重与日志统一写入仓库外侧临时目录 `..\.tmp-ahns`（验证结束后直接删除该临时目录即可保持仓库干净）：
 
@@ -61,11 +76,13 @@ try {
 Remove-Item -LiteralPath $TempRoot -Recurse -Force
 ```
 
+</details>
+
 ## 3. 运行 AHNS
 
 [AHNS.py](src/models/general/AHNS.py) 继承 BPRMF，使用训练集生成候选池。框架恢复候选得分的原始顺序后，模型在 `loss()` 内选出一个负例并计算 BPR 损失。[AHNSRunner.py](src/helpers/AHNSRunner.py) 继承 BaseRunner，在每轮验证完成后记录整轮统计。两份文件都要保留。
 
-在仓库根目录打开 PowerShell。命令使用已配置好的独立环境，在仓库外新建一次运行的目录。重复运行时更换目录名。
+在仓库根目录打开 PowerShell。命令使用已配置好的独立环境，在仓库外新建一次运行的目录。重复运行时更换目录名；跑 MovieLens 时先执行第 2 节 `prepare_ml1m.py` 并改传 `--dataset ML_1M_LOO`。
 
 ```powershell
 $Python = (Resolve-Path '..\.env-rechorus\python.exe').Path
@@ -90,13 +107,13 @@ if ($LASTEXITCODE -ne 0) { throw '训练失败，请查看终端报错和 run.lo
 - `epochs.csv` 每个完成验证的训练轮次一行，包含按样本平均的损失、耗时、选中负例硬度和验证指标。缺省路径由日志文件名派生，例如 `run.epochs.csv`。训练时拒绝覆盖已有 CSV。
 - 默认 `--ahns_base clamp` 对求幂底数设置下限，`raw` 用于对照作者的直接求幂。两种模式都在得分或目标非有限时停止。硬度取正例得分高于 `--ahns_eps` 的样本上，逐例计算负例得分与正例得分的比值再求平均。无有效样本时结果留空。请同时查看 `hardness_coverage` 和 `clamp_rate`。
 
-## 4. 待小组确认的公共实验参数（正式实验参考）
+## 4. 正式实验公共参数
 
-正式实验前请确保成员间使用**同一份预处理数据与负例候选列表**，公共参考参数如下（本阶段不运行长训练）：
+所有模型使用相同的切分和评测候选，根据验证集 NDCG@10 选择最佳权重。BPRMF 和 NeuMF 均使用 `--num_neg 1`（NeuMF 其余参数保持框架默认值），AHNS 由 `--candidate_size` 控制训练候选池大小。
 
 ```text
---emb_size 64 --lr 1e-3 --l2 1e-6 --batch_size 256 --epoch 200 --early_stop 10 --random_seed 2024
---test_all 0 --metric NDCG,HR --topk 5,10 --main_metric NDCG@10
+--emb_size 64 --lr 1e-3 --l2 1e-6 --batch_size 256 --epoch 200 --early_stop 10 --optimizer Adam
+--random_seed 2024 --test_all 0 --metric NDCG,HR --topk 5,10 --main_metric NDCG@10 --num_workers 0
 ```
 
 ---
