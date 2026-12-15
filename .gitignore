@@ -10,3 +10,7 @@ model/
 search.py
 *.pkl
 .vscode/
+/data/ML_1M_LOO/
+/data/MovieLens_1M/ml-1m*/
+/ml-1m.zip
+/runs/
