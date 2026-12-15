@@ -1,8 +1,8 @@
-# 机器学习大作业｜基于 ReChorus 复现 AHNS（第一阶段搭建说明）
+# 机器学习大作业｜基于 ReChorus 复现 AHNS
 
 本项目基于清华大学开源推荐算法框架 [ReChorus](https://github.com/THUwangcy/ReChorus)（上游提交 `c164ec4303cc20ddcfbd1b57de366a481811d1e5`）搭建，用于复现论文 *Adaptive Hardness Negative Sampling for Collaborative Filtering*（AAAI 2024，官方参考实现：[Riwei-HEU/AHNS](https://github.com/Riwei-HEU/AHNS)）。下方保留 ReChorus 原版说明与 MIT 许可证。
 
-> 当前阶段仅完成基础框架搭建、独立环境配置与原版 `BPRMF` 流程烟雾验证，尚未实现 `src/models/general/AHNS.py` 或开展正式调参实验。
+> 小组实验使用 MovieLens-1M 逐用户留一法和仓库自带的 Amazon Grocery。参见 [MovieLens 生成与校验](data/MovieLens_1M/README.md) 和 [BPRMF、NeuMF 复现说明](docs/baselines.md)。
 
 ## 1. 已验证的环境配置（Windows / Miniforge / CPU）
 
@@ -20,7 +20,20 @@ $EnvDir   = '..\.env-rechorus'       # 建议放在仓库外侧，避免误提�
 & $CondaExe run --prefix $EnvDir python -m pip install "numpy==1.23.5" "pandas==1.5.3" "scipy==1.10.1" "scikit-learn==1.2.2" tqdm PyYAML ipython
 ```
 
-## 2. 已跑通的 BPRMF 烟雾验证命令
+## 2. 复现 BPRMF 和 NeuMF
+
+在仓库根目录激活上方配置的 Python 环境。MovieLens-1M 首次运行时从 GroupLens 下载，已有 `../ml-1m.zip` 时直接读取。脚本自动核对 [SHA-256 清单](scripts/ml1m.sha256)。Amazon Grocery 沿用仓库原始文件。
+
+```powershell
+python scripts/prepare_ml1m.py
+python scripts/run_baselines.py --dataset ML_1M_LOO
+python scripts/run_baselines.py --dataset Grocery_and_Gourmet_Food
+```
+
+每条基线命令默认依次训练两个模型，最多 200 轮。仅测试流程时追加 `--epochs 1`，只运行指定模型时追加 `--models NeuMF` 或 `--models BPRMF`。参数、日志、最佳权重和指标写入 `runs/<数据集>/<时间戳>/`。
+
+<details>
+<summary>原版 BPRMF 在 Grocery 上的单轮环境检查命令</summary>
 
 以下命令在仓库根目录执行，使用框架自带的 `data/Grocery_and_Gourmet_Food` 数据，并将缓存、权重与日志统一写入仓库外侧临时目录 `..\.tmp-ahns`（验证结束后直接删除该临时目录即可保持仓库干净）：
 
@@ -61,13 +74,15 @@ try {
 Remove-Item -LiteralPath $TempRoot -Recurse -Force
 ```
 
-## 3. 待小组确认的公共实验参数（正式实验参考）
+</details>
 
-正式实验前请确保成员间使用**同一份预处理数据与负例候选列表**，公共参考参数如下（本阶段不运行长训练）：
+## 3. 正式实验公共参数
+
+所有模型使用相同的切分和评测候选，根据验证集 NDCG@10 选择最佳权重。BPRMF 和 NeuMF 均使用 `--num_neg 1`，NeuMF 其余参数保持框架默认值。
 
 ```text
---emb_size 64 --lr 1e-3 --l2 1e-6 --batch_size 256 --epoch 200 --early_stop 10 --random_seed 2024
---test_all 0 --metric NDCG,HR --topk 5,10 --main_metric NDCG@10
+--emb_size 64 --lr 1e-3 --l2 1e-6 --batch_size 256 --epoch 200 --early_stop 10 --optimizer Adam
+--random_seed 2024 --test_all 0 --metric NDCG,HR --topk 5,10 --main_metric NDCG@10 --num_workers 0
 ```
 
 ---

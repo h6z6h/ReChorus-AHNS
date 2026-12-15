@@ -1,0 +1,9 @@
+dataset,model,epochs,best_epoch,mean_train_seconds,split,HR@5,NDCG@5,HR@10,NDCG@10
+ML_1M_LOO,BPRMF,1,1,8.9,dev,0.3247,0.2174,0.4919,0.2712
+ML_1M_LOO,BPRMF,1,1,8.9,test,0.3121,0.2086,0.4720,0.2601
+ML_1M_LOO,NeuMF,1,1,15.7,dev,0.3339,0.2232,0.5013,0.2772
+ML_1M_LOO,NeuMF,1,1,15.7,test,0.3187,0.2125,0.4824,0.2652
+Grocery_and_Gourmet_Food,BPRMF,1,1,4.5,dev,0.2154,0.1374,0.3118,0.1687
+Grocery_and_Gourmet_Food,BPRMF,1,1,4.5,test,0.1862,0.1128,0.2914,0.1471
+Grocery_and_Gourmet_Food,NeuMF,1,1,6.7,dev,0.2381,0.1581,0.3722,0.2012
+Grocery_and_Gourmet_Food,NeuMF,1,1,6.7,test,0.1960,0.1278,0.3225,0.1685
