@@ -4,6 +4,8 @@
 
 > 小组实验使用 MovieLens-1M 逐用户留一法和仓库自带的 Amazon Grocery。参见 [MovieLens 生成与校验](data/MovieLens_1M/README.md) 和 [BPRMF、NeuMF 复现说明](docs/baselines.md)。
 
+已完成随机种子 2024 的四组基线实验。查看[正式验证集和测试集指标](docs/baseline_results.csv)与[逐轮训练记录](docs/baseline_epochs.csv)。
+
 ## 1. 已验证的环境配置（Windows / Miniforge / CPU）
 
 已实测通过的版本：Python `3.10.22`、`torch==2.2.2+cpu`、`numpy==1.23.5`、`pandas==1.5.3`、`scipy==1.10.1`、`scikit-learn==1.2.2`。
