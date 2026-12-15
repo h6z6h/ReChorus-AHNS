@@ -1,8 +1,8 @@
-# 机器学习大作业｜基于 ReChorus 复现 AHNS（第一阶段搭建说明）
+# 机器学习大作业｜基于 ReChorus 复现 AHNS
 
 本项目基于清华大学开源推荐算法框架 [ReChorus](https://github.com/THUwangcy/ReChorus)（上游提交 `c164ec4303cc20ddcfbd1b57de366a481811d1e5`）搭建，用于复现论文 *Adaptive Hardness Negative Sampling for Collaborative Filtering*（AAAI 2024，官方参考实现：[Riwei-HEU/AHNS](https://github.com/Riwei-HEU/AHNS)）。下方保留 ReChorus 原版说明与 MIT 许可证。
 
-> 当前阶段仅完成基础框架搭建、独立环境配置与原版 `BPRMF` 流程烟雾验证，尚未实现 `src/models/general/AHNS.py` 或开展正式调参实验。
+> 已在 Amazon Grocery 上完成原版 BPRMF 和 AHNS 的短训练验证。正式的双数据集对比、调参和改进实验仍待完成。
 
 ## 1. 已验证的环境配置（Windows / Miniforge / CPU）
 
@@ -61,7 +61,36 @@ try {
 Remove-Item -LiteralPath $TempRoot -Recurse -Force
 ```
 
-## 3. 待小组确认的公共实验参数（正式实验参考）
+## 3. 运行 AHNS
+
+[AHNS.py](src/models/general/AHNS.py) 继承 BPRMF，使用训练集生成候选池。框架恢复候选得分的原始顺序后，模型在 `loss()` 内选出一个负例并计算 BPR 损失。[AHNSRunner.py](src/helpers/AHNSRunner.py) 继承 BaseRunner，在每轮验证完成后记录整轮统计。两份文件都要保留。
+
+在仓库根目录打开 PowerShell。命令使用已配置好的独立环境，在仓库外新建一次运行的目录。重复运行时更换目录名。
+
+```powershell
+$Python = (Resolve-Path '..\.env-rechorus\python.exe').Path
+$Run = Join-Path (Resolve-Path '..').Path 'experiments\grocery-ahns-p2-check'
+if (Test-Path -LiteralPath $Run) { throw '请更换运行目录，避免覆盖已有结果' }
+New-Item -ItemType Directory -Path $Run -ErrorAction Stop | Out-Null
+$Settings = @(
+    '--model_name', 'AHNS', '--path', 'data', '--dataset', 'Grocery_and_Gourmet_Food'
+    '--emb_size', '64', '--lr', '1e-3', '--l2', '1e-6', '--batch_size', '256'
+    '--candidate_size', '16', '--alpha', '0.1', '--beta', '0.5', '--p', '-2'
+    '--ahns_base', 'clamp', '--epoch', '2', '--num_workers', '0', '--random_seed', '2024'
+    '--test_all', '0', '--metric', 'NDCG,HR', '--topk', '5,10', '--main_metric', 'NDCG@10'
+    '--save_final_results', '0', '--regenerate', '1'
+    '--log_file', (Join-Path $Run 'run.log'), '--model_path', (Join-Path $Run 'best.pt')
+    '--ahns_csv', (Join-Path $Run 'epochs.csv')
+)
+& $Python -B src/main.py @Settings
+if ($LASTEXITCODE -ne 0) { throw '训练失败，请查看终端报错和 run.log' }
+```
+
+- `run.log` 保存训练和最佳模型复评信息，`best.pt` 保存验证集选出的权重。框架会在数据目录重建本机的 `BaseReader.pkl` 缓存。
+- `epochs.csv` 每个完成验证的训练轮次一行，包含按样本平均的损失、耗时、选中负例硬度和验证指标。缺省路径由日志文件名派生，例如 `run.epochs.csv`。训练时拒绝覆盖已有 CSV。
+- 默认 `--ahns_base clamp` 对求幂底数设置下限，`raw` 用于对照作者的直接求幂。两种模式都在得分或目标非有限时停止。硬度取正例得分高于 `--ahns_eps` 的样本上，逐例计算负例得分与正例得分的比值再求平均。无有效样本时结果留空。请同时查看 `hardness_coverage` 和 `clamp_rate`。
+
+## 4. 待小组确认的公共实验参数（正式实验参考）
 
 正式实验前请确保成员间使用**同一份预处理数据与负例候选列表**，公共参考参数如下（本阶段不运行长训练）：
 
