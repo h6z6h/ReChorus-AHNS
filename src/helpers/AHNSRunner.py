@@ -29,6 +29,8 @@ class AHNSRunner(BaseRunner):
             'dataset': args.dataset, 'seed': args.random_seed, 'candidate_size': args.candidate_size,
             'alpha': args.alpha, 'beta': args.beta, 'p': args.p,
             'ahns_base': args.ahns_base, 'ahns_eps': args.ahns_eps,
+            'ahns_k': args.ahns_k, 'ahns_weighting': args.ahns_weighting,
+            'ahns_tau': args.ahns_tau,
         }
 
     def fit(self, dataset, epoch=-1):

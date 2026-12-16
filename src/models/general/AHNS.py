@@ -1,5 +1,5 @@
 # -*- coding: UTF-8 -*-
-"""AHNS 负采样，沿用 ReChorus 的 BPRMF 嵌入、打分和评测。
+"""AHNS 负采样与可选的多负例加权，沿用 ReChorus 的 BPRMF 嵌入、打分和评测。
 
 参考 Riwei-HEU/AHNS 的 modules/MF.py::adaptive_negative_sampling。
 BaseRunner.fit 在 forward 前打乱物品，调用 loss 前才恢复得分顺序。
@@ -17,7 +17,8 @@ from models.general.BPRMF import BPRMF
 class AHNS(BPRMF):
     runner = 'AHNSRunner'
     extra_log_args = BPRMF.extra_log_args + [
-        'candidate_size', 'alpha', 'beta', 'p', 'ahns_base', 'ahns_eps'
+        'candidate_size', 'alpha', 'beta', 'p', 'ahns_base', 'ahns_eps',
+        'ahns_k', 'ahns_weighting', 'ahns_tau',
     ]
 
     @staticmethod
@@ -32,12 +33,24 @@ class AHNS(BPRMF):
                             help='幂底数保护阈值及硬度统计的正例得分下限。')
         parser.add_argument('--ahns_base', choices=('clamp', 'raw'), default='clamp',
                             help='clamp 对幂底数设下限，raw 沿用作者的直接求幂，用于对照。')
+        parser.add_argument('--ahns_k', type=int, default=1,
+                            help='每个正例选取的负例数。默认 1 表示标准 AHNS。')
+        parser.add_argument('--ahns_weighting', choices=('uniform', 'softmax'), default='uniform',
+                            help='多个负例的 BPR 损失取均值，或按目标距离做 softmax 加权。')
+        parser.add_argument('--ahns_tau', type=float, default=0.1,
+                            help='按距离加权的温度，越小越偏向最近的负例。')
         return parser
 
     def __init__(self, args, corpus):
         super().__init__(args, corpus)
         if args.candidate_size < 1:
             raise ValueError('candidate_size 必须为正整数')
+        if not 1 <= args.ahns_k <= args.candidate_size:
+            raise ValueError('ahns_k 必须在 1 和 candidate_size 之间')
+        # 温度要能作为单精度除数使用，防止极小的正数转换后变为零。
+        limits = torch.finfo(torch.float32)
+        if not limits.tiny <= args.ahns_tau <= limits.max:
+            raise ValueError('ahns_tau 必须是单精度范围内的有限正数')
         for name in ('alpha', 'beta', 'ahns_eps'):
             value = getattr(args, name)
             if not math.isfinite(value) or value <= 0:
@@ -50,10 +63,15 @@ class AHNS(BPRMF):
         self.alpha, self.beta, self.p = args.alpha, args.beta, args.p
         self.ahns_eps = args.ahns_eps
         self.ahns_base = args.ahns_base
+        self.ahns_k = args.ahns_k
+        self.ahns_weighting = args.ahns_weighting
+        self.ahns_tau = args.ahns_tau
         self.reset_epoch_stats()
 
     @torch.no_grad()
-    def _select_negative(self, positive, candidates):
+    def _select_negatives(self, positive, candidates):
+        if candidates.size(1) < self.ahns_k:
+            raise ValueError('实际候选负例数少于 ahns_k')
         base = positive + self.alpha
         below = base < self.ahns_eps
         if self.ahns_base == 'clamp':
@@ -66,20 +84,37 @@ class AHNS(BPRMF):
                 f'(p={self.p}, alpha={self.alpha}, beta={self.beta}, mode={self.ahns_base})'
             )
 
-        # 目标超出候选范围时，最近项必为相应端点。先投影可避免大目标
-        # 在浮点减法中抹平候选间差异。统计时仍使用未投影的目标。
+        # 投影只给一行中所有距离减去相同的常数，保持排序和 softmax 权重，
+        # 同时避免大目标抹平浮点差异。统计时仍使用未投影的目标。
         low, high = torch.aminmax(candidates, dim=1)
         nearest = target.clamp(min=low, max=high)
-        index = (candidates - nearest[:, None]).abs().argmin(dim=1)
-        return index, target, below
+        distances = (candidates - nearest[:, None]).abs()
+        if self.ahns_k == 1:
+            return distances.argmin(dim=1, keepdim=True), None, target, below
+
+        # 等距时按候选原顺序截断，与 argmin 首次命中的规则一致。
+        index = distances.argsort(dim=1, stable=True)[:, :self.ahns_k]
+        if self.ahns_weighting == 'uniform':
+            weights = torch.full_like(index, 1.0 / self.ahns_k, dtype=candidates.dtype)
+        else:
+            selected = distances.gather(1, index)
+            logits = (selected[:, :1] - selected) / self.ahns_tau
+            weights = logits.softmax(dim=1)
+        return index, weights, target, below
 
     def loss(self, out_dict):
         scores = out_dict['prediction']
         positive, candidates = scores[:, 0], scores[:, 1:]
-        index, target, below = self._select_negative(positive, candidates)
-        # 只断开离散选择的梯度，保留正例和选中负例对嵌入的梯度。
-        negative = candidates.gather(1, index[:, None]).squeeze(1)
-        losses = F.softplus(negative - positive)
+        index, weights, target, below = self._select_negatives(positive, candidates)
+        # 选择和权重不参与反传。用原始得分计算每个正负对的损失后再加权。
+        selected = candidates.gather(1, index)
+        if weights is None:
+            negative = selected.squeeze(1)
+            losses = F.softplus(negative - positive)
+        else:
+            pair_losses = F.softplus(selected - positive[:, None])
+            losses = (weights * pair_losses).sum(dim=1)
+            negative = (weights * selected.detach()).sum(dim=1)
         if self.training:
             self._accumulate(positive, negative, target, below, losses)
         return losses.mean()

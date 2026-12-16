@@ -1,0 +1,25 @@
+tag,dataset,seed,candidate_size,alpha,beta,p,ahns_base,method,suites
+ml1m_p2_m16_s2024,ML_1M_LOO,2024,16,0.1,0.5,-2,clamp,single,main ablation
+grocery_p2_s2024,Grocery_and_Gourmet_Food,2024,16,0.1,0.5,-2,clamp,single,main pool beta controls
+grocery_p2_m4_s2024,Grocery_and_Gourmet_Food,2024,4,0.1,0.5,-2,clamp,single,pool
+grocery_p2_m8_s2024,Grocery_and_Gourmet_Food,2024,8,0.1,0.5,-2,clamp,single,pool
+grocery_p2_m32_s2024,Grocery_and_Gourmet_Food,2024,32,0.1,0.5,-2,clamp,single,pool
+grocery_p2_m64_s2024,Grocery_and_Gourmet_Food,2024,64,0.1,0.5,-2,clamp,single,pool
+grocery_p2_b01_s2024,Grocery_and_Gourmet_Food,2024,16,0.1,0.1,-2,clamp,single,beta
+grocery_p2_b03_s2024,Grocery_and_Gourmet_Food,2024,16,0.1,0.3,-2,clamp,single,beta alpha ablation
+grocery_p2_b08_s2024,Grocery_and_Gourmet_Food,2024,16,0.1,0.8,-2,clamp,single,beta
+grocery_p2_b10_s2024,Grocery_and_Gourmet_Food,2024,16,0.1,1.0,-2,clamp,single,beta
+grocery_p2_b03_a05_s2024,Grocery_and_Gourmet_Food,2024,16,0.5,0.3,-2,clamp,single,alpha
+grocery_p2_b03_a10_s2024,Grocery_and_Gourmet_Food,2024,16,1.0,0.3,-2,clamp,single,alpha
+grocery_p1_s2024,Grocery_and_Gourmet_Food,2024,16,0.1,0.5,-1,clamp,single,controls
+grocery_raw_p2_s2024,Grocery_and_Gourmet_Food,2024,16,0.1,0.5,-2,raw,single,controls
+grocery_p2_b03_k3_uniform_s2024_retry1,Grocery_and_Gourmet_Food,2024,16,0.1,0.3,-2,clamp,uniform,ablation
+grocery_p2_b03_k3_softmax_s2024,Grocery_and_Gourmet_Food,2024,16,0.1,0.3,-2,clamp,softmax,ablation
+ml1m_p2_m16_k3_uniform_s2024,ML_1M_LOO,2024,16,0.1,0.5,-2,clamp,uniform,ablation eight
+ml1m_p2_m16_k3_softmax_s2024,ML_1M_LOO,2024,16,0.1,0.5,-2,clamp,softmax,ablation eight
+grocery_p2_b03_s2025,Grocery_and_Gourmet_Food,2025,16,0.1,0.3,-2,clamp,single,ablation eight
+grocery_p2_b03_k3_uniform_s2025,Grocery_and_Gourmet_Food,2025,16,0.1,0.3,-2,clamp,uniform,ablation eight
+grocery_p2_b03_k3_softmax_s2025,Grocery_and_Gourmet_Food,2025,16,0.1,0.3,-2,clamp,softmax,ablation eight
+grocery_p2_b03_s2026,Grocery_and_Gourmet_Food,2026,16,0.1,0.3,-2,clamp,single,ablation eight
+grocery_p2_b03_k3_uniform_s2026,Grocery_and_Gourmet_Food,2026,16,0.1,0.3,-2,clamp,uniform,ablation eight
+grocery_p2_b03_k3_softmax_s2026,Grocery_and_Gourmet_Food,2026,16,0.1,0.3,-2,clamp,softmax,ablation eight

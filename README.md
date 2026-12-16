@@ -1,122 +1,103 @@
-# 机器学习大作业｜基于 ReChorus 复现 AHNS
+# AHNS 自适应负采样复现与多负例扩展
 
-本项目基于清华大学开源推荐算法框架 [ReChorus](https://github.com/THUwangcy/ReChorus)（上游提交 `c164ec4303cc20ddcfbd1b57de366a481811d1e5`）搭建，用于复现论文 *Adaptive Hardness Negative Sampling for Collaborative Filtering*（AAAI 2024，官方参考实现：[Riwei-HEU/AHNS](https://github.com/Riwei-HEU/AHNS)）。下方保留 ReChorus 原版说明与 MIT 许可证。
+基于 [ReChorus 2.0](https://github.com/THUwangcy/ReChorus/tree/c164ec4303cc20ddcfbd1b57de366a481811d1e5) 复现 Lai 等人提出的 *Adaptive Hardness Negative Sampling for Collaborative Filtering*（AAAI 2024，[作者代码](https://github.com/Riwei-HEU/AHNS)）。我们在同一候选池上比较单负例、三负例均匀加权和三负例距离软加权，并在 MovieLens-1M 与 Amazon Grocery 上对照 BPRMF、NeuMF。
 
-> 小组实验使用 MovieLens-1M 逐用户留一法（`ML_1M_LOO`）和仓库自带的 Amazon Grocery（`Grocery_and_Gourmet_Food`）。参见 [MovieLens 生成与校验](data/MovieLens_1M/README.md) 和 [BPRMF、NeuMF 复现说明](docs/baselines.md)。
+[主实验与消融结果](docs/results/README.md) · [实验配置清单](scripts/ahns_plan.csv) · [基线与数据划分](docs/baselines.md) · [模型实现](src/models/general/AHNS.py) · [单元测试](tests/test_ahns.py)
 
-已完成随机种子 2024 的四组基线实验。查看[正式验证集和测试集指标](docs/baseline_results.csv)与[逐轮训练记录](docs/baseline_epochs.csv)。AHNS 复现实现位于 `src/models/general/AHNS.py` 与 `src/helpers/AHNSRunner.py`。
+## 主要结果
 
-## 1. 已验证的环境配置（Windows / Miniforge / CPU）
+下表为训练种子 $2024$、固定配置下的测试 $\mathrm{NDCG}@10$。两套数据均使用单负例 AHNS，$M=16$、$p=-2$、$\alpha=0.1$、$\beta=0.5$。每个正例与 $99$ 个候选负例共同排序。
 
-已实测通过的版本：Python `3.10.22`、`torch==2.2.2+cpu`、`numpy==1.23.5`、`pandas==1.5.3`、`scipy==1.10.1`、`scikit-learn==1.2.2`。
+| 数据集 | BPRMF | NeuMF | AHNS |
+| --- | ---: | ---: | ---: |
+| MovieLens-1M | $0.3997$ | $0.3738$ | **$0.4057$** |
+| Amazon Grocery | $0.2797$ | $0.2239$ | **$0.2947$** |
 
-在项目仓库根目录的上一级（或仓库根目录内，按需修改 `$EnvDir` 与 `$CondaExe`）执行以下 PowerShell 命令创建独立环境，不修改系统或用户 `PATH`：
+多负例消融单独比较。MovieLens 上均匀加权使测试 $\mathrm{HR}@10$ 从 $0.6732$ 提高到 $0.6854$，测试 $\mathrm{NDCG}@10$ 仅提高 $0.0001$。Grocery 调参后固定 $\beta=0.3$，均匀加权在三个训练种子上都高于单负例的测试 $\mathrm{NDCG}@10$。距离软加权相对均匀加权的变化方向随种子而异。详见[逐次结果](docs/results/ahns_results.csv)和[逐轮曲线](docs/results/ahns_epochs.csv)。
 
-```powershell
-# 在本仓库根目录下执行，按本机实际路径修改 $CondaExe 与 $EnvDir
-$CondaExe = 'conda'                  # 若未加入 PATH，请填 conda.exe 绝对路径（如 D:\miniforge3\Scripts\conda.exe）
-$EnvDir   = '..\.env-rechorus'       # 建议放在仓库外侧，避免误提交
+## 快速复现
 
-& $CondaExe create --prefix $EnvDir python=3.10 pip -y
-& $CondaExe run --prefix $EnvDir python -m pip install "torch==2.2.2" --index-url https://download.pytorch.org/whl/cpu
-& $CondaExe run --prefix $EnvDir python -m pip install "numpy==1.23.5" "pandas==1.5.3" "scipy==1.10.1" "scikit-learn==1.2.2" tqdm PyYAML ipython
-```
-
-## 2. 复现 BPRMF 和 NeuMF
-
-在仓库根目录激活上方配置的 Python 环境。MovieLens-1M 首次运行时从 GroupLens 下载，已有 `../ml-1m.zip` 时直接读取。脚本自动核对 [SHA-256 清单](scripts/ml1m.sha256)。Amazon Grocery 沿用仓库原始文件。
+在 Windows PowerShell 中执行。已有 Python 3.10 环境时可从安装 PyTorch 开始。AHNS 实验使用 Python `3.10.22` 和 PyTorch `2.2.2+cpu`，依赖清单针对这里的三种模型。
 
 ```powershell
-python scripts/prepare_ml1m.py
-python scripts/run_baselines.py --dataset ML_1M_LOO
-python scripts/run_baselines.py --dataset Grocery_and_Gourmet_Food
+git clone https://github.com/h6z6h/ReChorus-AHNS.git
+Set-Location ReChorus-AHNS
+conda create -n rechorus-ahns python=3.10 pip -y
+conda activate rechorus-ahns
+python -m pip install torch==2.2.2 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r requirements.txt
 ```
 
-每条基线命令默认依次训练两个模型，最多 200 轮。仅测试流程时追加 `--epochs 1`，只运行指定模型时追加 `--models NeuMF` 或 `--models BPRMF`。参数、日志、最佳权重和指标写入 `runs/<数据集>/<时间戳>/`。
+### 1. 用内置 Grocery 数据检查环境
+
+以下命令在仓库根目录执行。先检查候选选择、损失、梯度和参数边界，再跑一轮均匀加权，验证训练、保存、重载和测试流程。此步骤无需下载 MovieLens。
+
+```powershell
+python -B -m unittest discover -s tests -v
+python -B scripts/run_ahns.py --tag grocery_p2_b03_k3_uniform_s2025 --epochs 1
+```
+
+看到 `Test After Training` 和对应标签的 `best` 汇总行即完成该次运行。命令会打印本次输出目录。单轮检查仅用于确认流程。
+
+### 2. 准备 MovieLens-1M
+
+```powershell
+python -B scripts/prepare_ml1m.py
+python -B scripts/prepare_ml1m.py --verify-only
+```
+
+第一条命令读取仓库上一级的 `ml-1m.zip`，缺失时从 GroupLens 下载，核对压缩包并生成 [ML_1M_LOO](data/MovieLens_1M/README.md)。如已有处理后的数据，只需执行第二条命令核对六个文件。下载受限时，可从 [GroupLens](https://grouplens.org/datasets/movielens/1m/) 取得原始压缩包，用 `--archive` 指定位置。遇到 Windows 证书错误时，检查当前环境的证书文件，勿关闭 HTTPS 校验。
+
+### 3. 复现两套数据的主表
+
+```powershell
+python -B scripts/run_baselines.py --dataset ML_1M_LOO
+python -B scripts/run_baselines.py --dataset Grocery_and_Gourmet_Food
+python -B scripts/run_ahns.py --suite main
+```
+
+基线运行和汇总方法见[基线说明](docs/baselines.md)。所有模型按验证集 $\mathrm{NDCG}@10$ 选最佳权重，再重载并复评。基线每条正例随机采一个负例。AHNS 每条正例先构建候选池，再按目标得分筛选。完整实验上限 $200$ 轮，早停参数 $10$。
+
+### 4. 复现多负例实验
+
+下列训练范围有重叠，按需要选一组。`--list` 只展示计划，无需训练。`summarize_ahns.py` 默认读取随仓库发布的结果，仅依赖 Python 标准库。
+
+```powershell
+python -B scripts/run_ahns.py --suite eight --list
+python -B scripts/summarize_ahns.py
+```
+
+| 目标 | 运行命令 | 包含的实验 |
+| --- | --- | --- |
+| 复现最后八组 | `python -B scripts/run_ahns.py --suite eight` | MovieLens 两种多负例方案，Grocery 种子 $2025$、$2026$ 的三种方案 |
+| 从头复现完整消融 | `python -B scripts/run_ahns.py --suite ablation` | 上述八组及四组种子 $2024$ 的历史对照，共十二组 |
+| 复现全部 AHNS 实验 | `python -B scripts/run_ahns.py --suite all` | 主表、候选池、参数、数值保护和消融，按标签去重共二十四组 |
+
+批次保存在 `runs/ahns/<北京时间戳>/`，各实验目录包含 `args.json`、`data_hashes.csv`、`epochs.csv`、`run.log` 和 `best.pt`。批次根目录另有 `ahns_results.csv` 和 `ahns_epochs.csv`。脚本将数据复制到隔离目录，运行结束后自动清理缓存。已有批次可用 `--collect-from` 重新核对，详见[结果说明](docs/results/README.md)。
+
+## 方法与代码
+
+[AHNS](src/models/general/AHNS.py) 继承 BPRMF 的内积打分。ReChorus 的 [BaseRunner](src/helpers/BaseRunner.py) 在前向计算前打乱物品顺序，调用损失函数前还原。因此模型在 `loss()` 中区分正例与候选负例，验证和测试保留全部评测候选。[AHNSRunner](src/helpers/AHNSRunner.py) 负责在验证结束后记录整轮统计。
+
+令 $s^+$ 为正例得分，$s_j^-$ 为候选负例得分。默认 `clamp` 模式采用 $\varepsilon=10^{-6}$，计算目标分与候选距离
+
+$$
+t=\beta\big[\max(s^++\alpha,\varepsilon)\big]^{p+1},\qquad d_j=\lvert s_j^--t\rvert.
+$$
+
+标准版取距离最近的一项。扩展版取最近的 $k=3$ 个位置组成集合 $S$，按均匀权重 $w_j=1/k$ 或距离软权重计算逐对 BPR 损失。
+
+$$
+w_j^{\mathrm{softmax}}=\frac{\exp(-d_j/\tau)}{\sum_{i\in S}\exp(-d_i/\tau)},\qquad
+L=\sum_{j\in S}w_j\,\operatorname{softplus}(s_j^--s^+).
+$$
+
+选择与权重不参与反向传播。训练候选有放回抽样，等距时按原位置顺序选择。`--candidate_size` 控制候选池，`--ahns_k` 控制参与损失的候选数，`--ahns_weighting` 指定 `uniform` 或 `softmax`，`--ahns_tau` 仅在距离软加权时生效。`--topk` 控制评测截断位置。
+
+本项目保留上游 [MIT 许可](LICENSE)和框架说明。课程实验请优先使用本页命令。
 
 <details>
-<summary>原版 BPRMF 在 Grocery 上的单轮环境检查命令</summary>
-
-以下命令在仓库根目录执行，使用框架自带的 `data/Grocery_and_Gourmet_Food` 数据，并将缓存、权重与日志统一写入仓库外侧临时目录 `..\.tmp-ahns`（验证结束后直接删除该临时目录即可保持仓库干净）：
-
-```powershell
-$CondaExe = 'conda'                  # 或填 conda.exe 绝对路径
-$EnvDir   = (Resolve-Path '..\.env-rechorus').Path
-$TempRoot = Join-Path (Resolve-Path '..').Path '.tmp-ahns'
-$Dataset  = 'Grocery_and_Gourmet_Food'
-$DataRoot = Join-Path $TempRoot 'data'
-$DataCopy = Join-Path $DataRoot $Dataset
-
-New-Item -ItemType Directory -Path $DataCopy -Force | Out-Null
-foreach ($File in 'train.csv', 'dev.csv', 'test.csv') {
-    Copy-Item -LiteralPath (Join-Path 'data' "$Dataset\$File") -Destination $DataCopy -ErrorAction Stop
-}
-
-$SmokeArgs = @(
-    '--model_name', 'BPRMF', '--dataset', $Dataset, '--path', $DataRoot
-    '--epoch', '1', '--batch_size', '256', '--num_workers', '0'
-    '--random_seed', '2024', '--num_neg', '1', '--test_all', '0'
-    '--metric', 'NDCG,HR', '--topk', '5,10', '--main_metric', 'NDCG@10'
-    '--save_final_results', '0', '--regenerate', '1'
-    '--log_file', (Join-Path $TempRoot 'smoke.log')
-    '--model_path', (Join-Path $TempRoot 'smoke.pt')
-)
-
-Push-Location -LiteralPath 'src'
-try {
-    & $CondaExe run --prefix $EnvDir --no-capture-output python -B main.py @SmokeArgs
-} finally {
-    Pop-Location
-}
-```
-
-验收完成后清理临时目录：
-
-```powershell
-Remove-Item -LiteralPath $TempRoot -Recurse -Force
-```
-
-</details>
-
-## 3. 运行 AHNS
-
-[AHNS.py](src/models/general/AHNS.py) 继承 BPRMF，使用训练集生成候选池。框架恢复候选得分的原始顺序后，模型在 `loss()` 内选出一个负例并计算 BPR 损失。[AHNSRunner.py](src/helpers/AHNSRunner.py) 继承 BaseRunner，在每轮验证完成后记录整轮统计。两份文件都要保留。
-
-在仓库根目录打开 PowerShell。命令使用已配置好的独立环境，在仓库外新建一次运行的目录。重复运行时更换目录名；跑 MovieLens 时先执行第 2 节 `prepare_ml1m.py` 并改传 `--dataset ML_1M_LOO`。
-
-```powershell
-$Python = (Resolve-Path '..\.env-rechorus\python.exe').Path
-$Run = Join-Path (Resolve-Path '..').Path 'experiments\grocery-ahns-p2-check'
-if (Test-Path -LiteralPath $Run) { throw '请更换运行目录，避免覆盖已有结果' }
-New-Item -ItemType Directory -Path $Run -ErrorAction Stop | Out-Null
-$Settings = @(
-    '--model_name', 'AHNS', '--path', 'data', '--dataset', 'Grocery_and_Gourmet_Food'
-    '--emb_size', '64', '--lr', '1e-3', '--l2', '1e-6', '--batch_size', '256'
-    '--candidate_size', '16', '--alpha', '0.1', '--beta', '0.5', '--p', '-2'
-    '--ahns_base', 'clamp', '--epoch', '2', '--num_workers', '0', '--random_seed', '2024'
-    '--test_all', '0', '--metric', 'NDCG,HR', '--topk', '5,10', '--main_metric', 'NDCG@10'
-    '--save_final_results', '0', '--regenerate', '1'
-    '--log_file', (Join-Path $Run 'run.log'), '--model_path', (Join-Path $Run 'best.pt')
-    '--ahns_csv', (Join-Path $Run 'epochs.csv')
-)
-& $Python -B src/main.py @Settings
-if ($LASTEXITCODE -ne 0) { throw '训练失败，请查看终端报错和 run.log' }
-```
-
-- `run.log` 保存训练和最佳模型复评信息，`best.pt` 保存验证集选出的权重。框架会在数据目录重建本机的 `BaseReader.pkl` 缓存。
-- `epochs.csv` 每个完成验证的训练轮次一行，包含按样本平均的损失、耗时、选中负例硬度和验证指标。缺省路径由日志文件名派生，例如 `run.epochs.csv`。训练时拒绝覆盖已有 CSV。
-- 默认 `--ahns_base clamp` 对求幂底数设置下限，`raw` 用于对照作者的直接求幂。两种模式都在得分或目标非有限时停止。硬度取正例得分高于 `--ahns_eps` 的样本上，逐例计算负例得分与正例得分的比值再求平均。无有效样本时结果留空。请同时查看 `hardness_coverage` 和 `clamp_rate`。
-
-## 4. 正式实验公共参数
-
-所有模型使用相同的切分和评测候选，根据验证集 NDCG@10 选择最佳权重。BPRMF 和 NeuMF 均使用 `--num_neg 1`（NeuMF 其余参数保持框架默认值），AHNS 由 `--candidate_size` 控制训练候选池大小。
-
-```text
---emb_size 64 --lr 1e-3 --l2 1e-6 --batch_size 256 --epoch 200 --early_stop 10 --optimizer Adam
---random_seed 2024 --test_all 0 --metric NDCG,HR --topk 5,10 --main_metric NDCG@10 --num_workers 0
-```
-
----
+<summary>展开 ReChorus 2.0 原版说明</summary>
 
 ![logo](./docs/_static/logo2.0.png)
 ---
@@ -272,3 +253,5 @@ git clone -b CIKM22 https://github.com/THUwangcy/ReChorus.git
 [linkedin-shield]: https://img.shields.io/badge/-LinkedIn-black.svg?style=flat-square&logo=linkedin&colorB=555
 [linkedin-url]: https://linkedin.com/in/othneildrew
 [product-screenshot]: images/screenshot.png
+
+</details>
